@@ -3,27 +3,29 @@ import { NextResponse } from "next/server";
 export function middleware(request) {
   const path = request.nextUrl.pathname;
 
-  // Public paths define karein jahan bina login ke ja sakte hain
-  const isPublicPath = path === "/login" || path === "/book-online";
+  if (path === "/") {
+    return NextResponse.rewrite(new URL("/book-online", request.url));
+  }
 
-  // Browser ki cookies se admin token check karein
+  const isPublicPath = path === "/login" || path === "/book-online" || path === "/about";
   const token = request.cookies.get("admin-token")?.value || "";
 
-  // Agar path public nahi hai aur token bhi nahi hai, toh login par bhej dein
+
+  //  if (path === "/") {
+  //   return NextResponse.redirect(new URL("/book-online", request.url));
+  // }
+
   if (!isPublicPath && !token) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // Agar user pehle se logged in hai aur login page par jane ki koshish kare, toh dashboard par bhej dein
   if (path === "/login" && token) {
     return NextResponse.redirect(new URL("/", request.url));
   }
-  
-  // Agar sab theek hai, toh request aage badhne dein
+
   return NextResponse.next();
 }
 
-// Ye config batata hai ki middleware kin routes par chalna chahiye
 export const config = {
   matcher: [
     /*
