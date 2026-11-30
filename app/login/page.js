@@ -22,7 +22,7 @@ export default function LoginPage() {
       });
 
       if (res.ok) {
-        router.push("/"); // Login hone par seedha Dashboard par bhejein
+        router.push("/dashboard"); // Login hone par seedha Dashboard par bhejein
       } else {
         setError("Galat Username ya Password!");
       }
@@ -42,20 +42,18 @@ export default function LoginPage() {
 
       <div className="w-full max-w-md bg-white/10 backdrop-blur-xl p-8 rounded-3xl shadow-2xl border border-white/20 relative z-10">
         <div className="text-center mb-10">
-          <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-            <svg
-              className="w-8 h-8 text-white"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-              ></path>
-            </svg>
+          <div className="w-16 h-16 flex items-center justify-center mx-auto mb-4 shadow-lg">
+
+            <img
+              src="/images/sanskar-logo.png"
+              alt="Sanskar Cyber Cafe"
+              className="w-full h-full object-contain"
+              onError={(e) => {
+                e.target.style.display = 'none';
+                e.target.parentElement.innerHTML = '<span class="font-black text-xl" style="color: #0f2557">S</span>';
+              }}
+            />
+
           </div>
           <h1 className="text-3xl font-extrabold text-white">
             CyberCafe Admin

@@ -1,7 +1,11 @@
 import "./globals.css";
-import LayoutWrapper from "./LayoutWrapper"; // Naya wrapper import kiya
+import LayoutWrapper from "./LayoutWrapper";
+
+const CANONICAL_URL = "https://cyber-cafe.sanskartechacademy.in/";
 
 export const metadata = {
+  metadataBase: new URL(CANONICAL_URL),
+
   title: "Sanskar Cyber Cafe | Online Services in Lalganj Ajhara, Pratapgarh",
 
   description:
@@ -32,6 +36,10 @@ export const metadata = {
     "ऑनलाइन सेवा केंद्र लालगंज",
   ],
 
+  alternates: {
+    canonical: CANONICAL_URL,
+  },
+
   applicationName: "Sanskar Cyber Cafe",
 
   authors: [{ name: "Sanskar Cyber Cafe" }],
@@ -50,6 +58,7 @@ export const metadata = {
     title: "Sanskar Cyber Cafe – Online Services in Lalganj Ajhara",
     description:
       "लालगंज अजहरा, प्रतापगढ़ में सभी ऑनलाइन सेवाएँ, सरकारी फॉर्म, PAN Card, प्रमाण पत्र, प्रिंटआउट और फोटोकॉपी। कंप्यूटर इस्तेमाल मात्र ₹25 प्रति घंटा।",
+    url: CANONICAL_URL,
     siteName: "Sanskar Cyber Cafe",
     locale: "hi_IN",
     type: "website",
@@ -62,6 +71,13 @@ export const metadata = {
       "All Online Services, Government Forms, Printing, Scanning & Computer Rental at ₹25 per hour.",
   },
 
+  other: {
+    "geo.region": "IN-UP",
+    "geo.placename": "Lalganj Ajhara, Pratapgarh",
+    "geo.position": "25.92;81.94",
+    ICBM: "25.92, 81.94",
+  },
+
   robots: {
     index: true,
     follow: true,
@@ -72,16 +88,30 @@ export const metadata = {
   },
 };
 
-
-
 export default function RootLayout({ children }) {
+  const localBusinessJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "InternetCafe",
+    name: "Sanskar Cyber Cafe",
+    url: CANONICAL_URL,
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: "Dwivedi Market, Sangam Chauraha, Lalganj Ajhara",
+      addressLocality: "Pratapgarh",
+      addressRegion: "UP",
+      postalCode: "230132",
+      addressCountry: "IN",
+    },
+  };
+
   return (
     <html lang="en">
       <body>
-        {/* Wrapper check karega ki login page dikhana hai ya dashboard */}
-        <LayoutWrapper>
-          {children}
-        </LayoutWrapper>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }}
+        />
+        <LayoutWrapper>{children}</LayoutWrapper>
       </body>
     </html>
   );

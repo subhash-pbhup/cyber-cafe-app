@@ -9,7 +9,7 @@ export default function LayoutWrapper({ children }) {
   const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-if (pathname === "/login" || pathname === "/book-online") {
+  if (pathname === "/" || pathname === "/login" || pathname === "/book-online" || pathname === "/about") {
     return <>{children}</>;
   }
 
