@@ -30,10 +30,21 @@ export default function Sidebar({ isOpen, closeSidebar }) {
         ${isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
       >
         <div className="p-6 flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <svg className="w-8 h-8 text-blue-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="flex items-center gap-3 sm:w-12 sm:h-12">
+            {/* <svg className="w-8 h-8 text-blue-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
-            </svg>
+            </svg> */}
+
+            <img
+              src="/images/sanskar-logo.png"
+              alt="Sanskar Tech Academy"
+              className="w-full h-full object-contain"
+              onError={(e) => {
+                e.target.style.display = "none";
+                e.target.parentElement.innerHTML =
+                  '<span class="font-black text-xl" style="color: #0f2557">S</span>';
+              }}
+            />
             <h1 className="text-xl font-extrabold tracking-wide">
               Sanskar <span className="text-blue-500">Cafe</span>
             </h1>

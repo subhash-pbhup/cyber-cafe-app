@@ -24,8 +24,6 @@ export default function PublicBookingPage() {
     startTime: "",
   });
 
- 
-
   const isMaintenancePC = (pc) => {
     if (!pc) return true;
     if (pc.isActive === false) return true;
@@ -39,25 +37,29 @@ export default function PublicBookingPage() {
   };
 
   useEffect(() => {
-    const todayStr = new Date().toISOString().split("T")[0];
+    const getLocalDateStr = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+        d.getDate()
+      ).padStart(2, "0")}`;
+
+    const todayStr = getLocalDateStr(new Date());
     setMinDate(todayStr);
 
     const updateCurrentTime = () => {
       const now = new Date();
-      now.setMinutes(now.getMinutes() + 2);
+      const rawHours = String(now.getHours()).padStart(2, "0");
+      const rawMins = String(now.getMinutes()).padStart(2, "0");
+      const rawNowStr = `${rawHours}:${rawMins}`;
 
-      const hours = String(now.getHours()).padStart(2, "0");
-      const mins = String(now.getMinutes()).padStart(2, "0");
+      const future = new Date(now.getTime() + 2 * 60000);
+      const hours = String(future.getHours()).padStart(2, "0");
+      const mins = String(future.getMinutes()).padStart(2, "0");
 
       setFormData((prev) => ({
         ...prev,
-        date: todayStr,
+        date: prev.date || todayStr,
         startTime:
-          prev.startTime &&
-            prev.startTime !==
-            `${String(new Date().getHours()).padStart(2, "0")}:${String(
-              new Date().getMinutes()
-            ).padStart(2, "0")}`
+          prev.startTime && prev.startTime !== rawNowStr
             ? prev.startTime
             : `${hours}:${mins}`,
       }));
@@ -86,7 +88,7 @@ export default function PublicBookingPage() {
       const now = new Date();
       const activeBookings = [];
 
-      for (const b of bookData) {
+      for (const b of Array.isArray(bookData) ? bookData : []) {
         if (b.bookingType === "ONLINE" && b.status === "PENDING") {
           const [year, month, day] = b.date.split("-").map(Number);
           const [hours, mins] = b.startTime.split(":").map(Number);
@@ -133,7 +135,10 @@ export default function PublicBookingPage() {
     if (!timeStr) return "";
     const [hours, minutes] = timeStr.split(":");
     let h = parseInt(hours, 10);
-    return `${h % 12 || 12}:${minutes} ${h >= 12 ? "PM" : "AM"}`;
+    if (Number.isNaN(h)) return "";
+    const mins = String(minutes || "00").padStart(2, "0");
+    const period = h >= 12 ? "PM" : "AM";
+    return `${h % 12 || 12}:${mins} ${period}`;
   };
 
   const checkIsAvailable = (pcName) => {
@@ -141,6 +146,7 @@ export default function PublicBookingPage() {
     if (!pc || isMaintenancePC(pc)) return false;
 
     const timeToMins = (t) => {
+      if (!t) return 0;
       const [h, m] = t.split(":").map(Number);
       return h * 60 + m;
     };
@@ -207,7 +213,7 @@ export default function PublicBookingPage() {
           duration: duration,
           rate: selectedPC.hourlyRate,
           bookingId: "SC-" + Math.floor(100000 + Math.random() * 900000),
-          timestamp: new Date().toLocaleString(),
+          timestamp: new Date().toLocaleString("en-IN"),
         });
         fetchData();
 
@@ -235,134 +241,146 @@ export default function PublicBookingPage() {
   const visibleComputers = computers.filter((pc) => !isMaintenancePC(pc));
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 text-slate-800 font-sans flex flex-col print:min-h-0">
-      {/* HEADER */}
+    <div className="min-h-screen w-full bg-slate-50 text-slate-800 font-sans flex flex-col print:min-h-0 print:bg-white">
+      <style jsx global>{`
+        @media print {
+          body {
+            background: #ffffff !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          @page {
+            margin: 10mm;
+            size: auto;
+          }
+        }
+      `}</style>
 
-      <Front_header/>
-
       {/* HEADER */}
+      <div className="print:hidden">
+        <Front_header />
+      </div>
 
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-8 print:p-0">
         <div className="max-w-7xl mx-auto w-full pb-6 print:pb-0">
           {ticket ? (
-            <div className="max-w-md mx-auto mt-2 sm:mt-6 w-full print:mt-0 print:max-w-full">
-              {/* Success Banner (Hidden on Print) */}
+            <div className="max-w-[440px] mx-auto mt-2 sm:mt-6 w-full print:mt-0 print:max-w-[420px]">
+              {/* Top Navy Banner */}
               <div
-                className="p-4 sm:p-6 rounded-t-2xl text-center print:hidden shadow-lg"
+                className="px-6 py-5 rounded-t-2xl text-center shadow-lg print:rounded-t-xl"
                 style={{ backgroundColor: "#0f2557" }}
               >
                 <h2
-                  className="text-xl sm:text-2xl font-extrabold"
+                  className="text-2xl sm:text-[26px] font-black tracking-tight leading-tight"
                   style={{ color: "#f59e0b" }}
                 >
                   Booking Confirmed!
                 </h2>
-                <p className="text-[10px] sm:text-xs mt-1 sm:mt-2 text-slate-200">
+                <p className="text-[11px] sm:text-xs mt-1.5 text-slate-200 font-medium">
                   Receipt download dialog triggered. Auto-cancels if{" "}
                   {CANCEL_GRACE_MINUTES} mins late.
                 </p>
               </div>
 
-              {/* RECEIPT BOX */}
-              <div className="bg-white border-x border-b border-slate-200 rounded-b-2xl p-6 sm:p-8 relative shadow-2xl print:shadow-none print:border-none print:rounded-none">
-                {/* Receipt Header */}
-                <div className="text-center pb-6 border-b border-dashed border-slate-300">
-                  <div className="flex items-center justify-center gap-2 mb-2 print:mb-1">
-                    <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center p-1 border border-slate-200 shadow-sm print:hidden">
+              {/* RECEIPT CARD */}
+              <div className="bg-white border-x border-b border-slate-200 rounded-b-2xl px-6 sm:px-8 pt-6 pb-7 shadow-[0_20px_50px_-12px_rgba(15,37,87,0.14)] print:shadow-none print:border print:border-slate-200 print:rounded-b-xl">
+                {/* Brand Header */}
+                <div className="text-center pb-5 border-b border-slate-200/80">
+                  <div className="flex items-center justify-center gap-2.5 mb-2">
+                    <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center p-1 border border-slate-200 shadow-sm shrink-0">
                       <img
                         src="/images/sanskar-logo.png"
-                        alt="Logo"
-                        className="w-full h-full object-contain"
+                        alt="Sanskar Cyber Cafe Logo"
+                        className="w-full h-full object-contain rounded-full"
                         onError={(e) => {
                           e.target.style.display = "none";
                           e.target.parentElement.innerHTML =
-                            '<span class="font-black text-xl" style="color: #0f2557">S</span>';
+                            '<span class="font-black text-base" style="color: #0f2557">S</span>';
                         }}
                       />
                     </div>
-                    <h2 className="text-xl font-black text-slate-800 tracking-wide uppercase">
+                    <h2 className="text-lg sm:text-xl font-black text-slate-800 tracking-wide uppercase">
                       Sanskar Cyber Cafe
                     </h2>
                   </div>
-                  <p className="text-[10px] text-slate-500 font-medium uppercase tracking-widest">
-                    Lalganj Ajhara, Pratapgarh
+                  <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-[0.14em]">
+                    SANGAM CHAURAHA, Lalganj Ajhara, Pratapgarh
                   </p>
-                  <p className="text-[10px] text-slate-500 font-medium">
+                  <p className="text-[10px] text-slate-400 font-semibold mt-0.5">
                     Ph: +91 81783 60198
                   </p>
                 </div>
 
-                {/* Booking Info (Date & ID) */}
-                <div className="flex justify-between items-start py-4 text-[11px] sm:text-xs">
+                {/* Booking ID & Date/Time */}
+                <div className="flex justify-between items-start py-4 text-xs">
                   <div>
-                    <p className="text-slate-400 font-bold uppercase mb-0.5">
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1">
                       Booking ID
                     </p>
-                    <p className="font-black text-slate-800">{ticket.bookingId}</p>
+                    <p className="font-black text-slate-800 text-xs sm:text-sm tracking-wide">
+                      {ticket.bookingId}
+                    </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-slate-400 font-bold uppercase mb-0.5">
-                      Date & Time
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1">
+                      Date &amp; Time
                     </p>
-                    <p className="font-bold text-slate-800">{ticket.timestamp}</p>
+                    <p className="font-bold text-slate-700 text-xs">
+                      {ticket.timestamp}
+                    </p>
                   </div>
                 </div>
 
-                {/* Customer Details */}
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-6">
-                  <div className="grid grid-cols-2 gap-4">
+                {/* Customer Highlight Box */}
+                <div className="bg-slate-50/90 px-4 py-3.5 rounded-xl border border-slate-200/90 mb-5">
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <p className="text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-0.5">
+                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1">
                         Customer Name
                       </p>
-                      <p className="font-bold text-slate-800 text-sm">
+                      <p className="font-extrabold text-slate-800 text-sm break-words">
                         {ticket.customerName}
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-0.5">
+                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1">
                         Phone Number
                       </p>
-                      <p className="font-bold text-slate-800 text-sm">
+                      <p className="font-extrabold text-slate-800 text-sm">
                         {ticket.customerPhone}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Service Table */}
-                <div className="mb-6">
-                  <table className="w-full text-left text-xs sm:text-sm">
+                {/* Description / Qty / Amount Table */}
+                <div className="mb-5">
+                  <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b-2 border-slate-800">
-                        <th className="py-2 font-black text-slate-800 uppercase tracking-wider">
-                          Description
-                        </th>
-                        <th className="py-2 text-center font-black text-slate-800 uppercase tracking-wider">
-                          Qty
-                        </th>
-                        <th className="py-2 text-right font-black text-slate-800 uppercase tracking-wider">
-                          Amount
-                        </th>
+                      <tr className="border-b-2 border-slate-800 text-[10px] sm:text-[11px] font-black text-slate-800 uppercase tracking-wider">
+                        <th className="py-2">Description</th>
+                        <th className="py-2 text-center">Qty</th>
+                        <th className="py-2 text-right">Amount</th>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b border-slate-200">
-                        <td className="py-3">
-                          <p className="font-bold text-slate-800">
+                      <tr className="border-b border-slate-200/80 text-xs sm:text-sm">
+                        <td className="py-3.5 pr-2 align-top">
+                          <p className="font-extrabold text-slate-800">
                             {ticket.computerName} Booking
                           </p>
-                          <p className="text-[10px] text-slate-500 mt-0.5">
-                            {ticket.date.split("-").reverse().join("-")} <br />
+                          <p className="text-[11px] text-slate-500 font-medium mt-1 leading-snug">
+                            {ticket.date.split("-").reverse().join("-")}
+                            <br />
                             {formatTime(ticket.startTime)} -{" "}
                             {formatTime(ticket.endTime)}
                           </p>
                         </td>
-                        <td className="py-3 text-center text-slate-600 font-medium">
+                        <td className="py-3.5 text-center text-slate-600 font-semibold align-top">
                           {ticket.duration} Hr
                         </td>
-                        <td className="py-3 text-right text-slate-800 font-bold">
+                        <td className="py-3.5 text-right text-slate-800 font-extrabold align-top">
                           ₹{ticket.rate * ticket.duration}
                         </td>
                       </tr>
@@ -370,44 +388,49 @@ export default function PublicBookingPage() {
                   </table>
                 </div>
 
-                {/* Total Section */}
-                <div className="border-t-2 border-slate-800 pt-3">
-                  <div className="flex justify-between items-center mb-1">
-                    <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">
+                {/* Rate & Grand Total */}
+                <div className="border-t-2 border-slate-800 pt-3.5">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-400 font-bold uppercase tracking-wider">
                       Rate per hour
-                    </p>
-                    <p className="font-bold text-slate-800 text-sm">
+                    </span>
+                    <span className="font-extrabold text-slate-700 text-sm">
                       ₹{ticket.rate}
-                    </p>
+                    </span>
                   </div>
-                  <div className="flex justify-between items-end mt-2">
-                    <p className="text-base font-black text-slate-800 uppercase tracking-wider">
+
+                  <div className="flex justify-between items-baseline mt-3">
+                    <span className="text-sm sm:text-base font-black text-slate-800 uppercase tracking-wider">
                       Total Bill
-                    </p>
-                    <p
-                      className="text-2xl font-black"
+                    </span>
+                    <span
+                      className="text-2xl sm:text-[28px] font-black tracking-tight leading-none"
                       style={{ color: "#0f2557" }}
                     >
                       ₹{ticket.totalAmount}
-                    </p>
+                    </span>
                   </div>
                 </div>
 
-                {/* Footer Note */}
-                <div className="mt-8 text-center text-[10px] text-slate-400 border-t border-dashed border-slate-300 pt-4">
-                  <p className="font-bold text-slate-500 mb-1">
+                {/* Receipt Footer Note */}
+                <div className="mt-6 pt-4 border-t border-slate-200/80 text-center text-[11px] leading-relaxed">
+                  <p className="font-bold text-slate-600">
                     Thank you for visiting!
                   </p>
-                  <p>Payment collected at the counter.</p>
-                  <p>Please arrive 5 mins before your time slot.</p>
+                  <p className="text-slate-400 font-medium mt-0.5">
+                    Payment collected at the counter.
+                  </p>
+                  <p className="text-slate-400 font-medium">
+                    Please arrive 5 mins before your time slot.
+                  </p>
                 </div>
               </div>
 
               {/* Action Buttons (Hidden on Print) */}
-              <div className="print:hidden flex flex-col sm:flex-row gap-2 sm:gap-3 mt-4">
+              <div className="print:hidden flex flex-col sm:flex-row gap-2.5 mt-4">
                 <button
                   onClick={() => window.print()}
-                  className="w-full sm:w-1/2 py-3 rounded-xl font-bold transition shadow-lg text-sm flex items-center justify-center gap-2 text-white"
+                  className="w-full sm:w-1/2 py-3 rounded-xl font-bold transition shadow-md text-sm flex items-center justify-center gap-2 text-white cursor-pointer"
                   style={{ backgroundColor: "#0f2557" }}
                 >
                   <svg
@@ -427,7 +450,7 @@ export default function PublicBookingPage() {
                 </button>
                 <button
                   onClick={resetBooking}
-                  className="w-full sm:w-1/2 py-3 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl font-bold transition text-sm"
+                  className="w-full sm:w-1/2 py-3 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl font-bold transition text-sm cursor-pointer"
                 >
                   Book Another System
                 </button>
@@ -524,7 +547,9 @@ export default function PublicBookingPage() {
                           </svg>
                           <p
                             className="font-black text-sm sm:text-lg"
-                            style={{ color: isSelected ? "#0f2557" : "#334155" }}
+                            style={{
+                              color: isSelected ? "#0f2557" : "#334155",
+                            }}
                           >
                             {pc.name}
                           </p>
@@ -645,7 +670,6 @@ export default function PublicBookingPage() {
                           value={formData.customerName}
                           onChange={handleChange}
                           className="w-full p-2.5 sm:p-3 bg-slate-50 border border-slate-200 rounded-lg sm:rounded-xl outline-none text-slate-800 text-sm sm:text-base transition focus:ring-2 focus:border-transparent"
-                          style={{ "--tw-ring-color": "#0f2557" }}
                         />
                       </div>
                       <div>
@@ -660,7 +684,6 @@ export default function PublicBookingPage() {
                           value={formData.customerPhone}
                           onChange={handleChange}
                           className="w-full p-2.5 sm:p-3 bg-slate-50 border border-slate-200 rounded-lg sm:rounded-xl outline-none text-slate-800 text-sm sm:text-base transition focus:ring-2 focus:border-transparent"
-                          style={{ "--tw-ring-color": "#0f2557" }}
                         />
                       </div>
                     </div>
@@ -678,7 +701,6 @@ export default function PublicBookingPage() {
                           onChange={handleChange}
                           min={minDate}
                           className="w-full p-2.5 sm:p-3 bg-slate-50 border border-slate-200 rounded-lg sm:rounded-xl outline-none text-slate-800 text-xs sm:text-base transition focus:ring-2 focus:border-transparent"
-                          style={{ "--tw-ring-color": "#0f2557" }}
                         />
                       </div>
                       <div>
@@ -692,7 +714,6 @@ export default function PublicBookingPage() {
                           value={formData.startTime}
                           onChange={handleChange}
                           className="w-full p-2.5 sm:p-3 bg-slate-50 border border-slate-200 rounded-lg sm:rounded-xl outline-none text-slate-800 text-xs sm:text-base transition focus:ring-2 focus:border-transparent"
-                          style={{ "--tw-ring-color": "#0f2557" }}
                         />
                       </div>
                     </div>
@@ -734,7 +755,7 @@ export default function PublicBookingPage() {
                       <button
                         type="submit"
                         disabled={isSubmitting || !selectedPC}
-                        className="w-full py-3 sm:py-4 rounded-xl font-extrabold text-sm sm:text-lg text-white shadow-[0_4px_14px_0_rgba(245,158,11,0.39)] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-between items-center px-4 sm:px-6"
+                        className="w-full py-3 sm:py-4 rounded-xl font-extrabold text-sm sm:text-lg text-white shadow-[0_4px_14px_0_rgba(245,158,11,0.39)] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-between items-center px-4 sm:px-6 cursor-pointer"
                         style={{ backgroundColor: "#f59e0b" }}
                       >
                         <span>
@@ -773,7 +794,9 @@ export default function PublicBookingPage() {
       </main>
 
       {/* FOOTER */}
-      <Footer />
+      <div className="print:hidden">
+        <Footer />
+      </div>
     </div>
   );
 }

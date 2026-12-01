@@ -45,33 +45,47 @@ export default function HistoryPage() {
         Number(process.env.NEXT_PUBLIC_CANCEL_GRACE_MINUTES) || 10;
       const now = new Date();
 
-      const processedBookings = bookData.map((b) => {
-        if (b.bookingType === "ONLINE" && b.status === "PENDING") {
-          const [year, month, day] = b.date.split("-").map(Number);
-          const [hours, mins] = b.startTime.split(":").map(Number);
-          const bStartDateTime = new Date(year, month - 1, day, hours, mins, 0);
-          const graceTime = new Date(
-            bStartDateTime.getTime() + CANCEL_GRACE_MINUTES * 60000,
-          );
+      const processedBookings = (Array.isArray(bookData) ? bookData : []).map(
+        (b) => {
+          if (
+            b.bookingType === "ONLINE" &&
+            b.status === "PENDING" &&
+            b.date &&
+            b.startTime
+          ) {
+            const [year, month, day] = b.date.split("-").map(Number);
+            const [hours, mins] = b.startTime.split(":").map(Number);
+            const bStartDateTime = new Date(
+              year,
+              month - 1,
+              day,
+              hours,
+              mins,
+              0
+            );
+            const graceTime = new Date(
+              bStartDateTime.getTime() + CANCEL_GRACE_MINUTES * 60000
+            );
 
-          if (now > graceTime) {
-            fetch("/api/bookings", {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ id: b._id, status: "CANCELLED" }),
-            }).catch((e) => console.error(e));
+            if (now > graceTime) {
+              fetch("/api/bookings", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: b._id, status: "CANCELLED" }),
+              }).catch((e) => console.error(e));
 
-            return { ...b, status: "CANCELLED" };
+              return { ...b, status: "CANCELLED" };
+            }
           }
+          return b;
         }
-        return b;
-      });
+      );
 
       const sortedData = processedBookings.sort(
-        (a, b) => new Date(b.createdAt) - new Date(a.createdAt),
+        (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
       );
       setBookings(sortedData || []);
-      setComputers(compData || []);
+      setComputers(Array.isArray(compData) ? compData : []);
       setLoading(false);
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -90,21 +104,32 @@ export default function HistoryPage() {
     return () => clearInterval(timer);
   }, []);
 
+  const toMins = (timeStr) => {
+    if (!timeStr || typeof timeStr !== "string") return 0;
+    const [h, m] = timeStr.split(":").map(Number);
+    return (Number.isNaN(h) ? 0 : h) * 60 + (Number.isNaN(m) ? 0 : m);
+  };
+
   const formatTime = (timeStr) => {
     if (!timeStr) return "";
     const [hours, minutes] = timeStr.split(":");
     let h = parseInt(hours, 10);
     const ampm = h >= 12 ? "PM" : "AM";
     h = h % 12 || 12;
-    return `${h}:${minutes} ${ampm}`;
+    return `${h}:${String(minutes || "00").padStart(2, "0")} ${ampm}`;
   };
 
   const getDuration = (start, end) => {
     if (!start || !end) return "";
-    const startTime = new Date(`1970-01-01T${start}:00`);
-    const endTime = new Date(`1970-01-01T${end}:00`);
-    let diffMins = Math.floor((endTime - startTime) / 60000);
-    if (diffMins <= 0) diffMins += 24 * 60;
+    const startMins = toMins(start);
+    let endMins = toMins(end);
+
+    if (endMins < startMins) {
+      endMins += 24 * 60;
+    }
+
+    const diffMins = endMins - startMins;
+    if (diffMins <= 0) return "< 1m";
 
     const h = Math.floor(diffMins / 60);
     const m = diffMins % 60;
@@ -141,12 +166,27 @@ export default function HistoryPage() {
             : "bg-slate-100 text-slate-600 border-slate-300",
       };
 
-    const endDateTime = new Date(`${booking.date}T${booking.endTime}`);
+    const [year, month, day] = (booking.date || "").split("-").map(Number);
+    const [eh, em] = (booking.endTime || "00:00").split(":").map(Number);
+    const endDateTime = new Date(
+      year,
+      (month || 1) - 1,
+      day || 1,
+      eh || 0,
+      em || 0,
+      0
+    );
+
+    if (toMins(booking.endTime) < toMins(booking.startTime)) {
+      endDateTime.setDate(endDateTime.getDate() + 1);
+    }
+
     if (currentTime > endDateTime && booking.status === "CONFIRMED")
       return {
         text: "COMPLETED",
         color: "bg-slate-100 text-slate-600 border-slate-300",
       };
+
     return {
       text: "CONFIRMED",
       color: "bg-emerald-100 text-emerald-700 border-emerald-200",
@@ -171,15 +211,15 @@ export default function HistoryPage() {
       .map((b) => ({ ...b, dynamicStatus: getDynamicStatus(b) }))
       .filter((booking) => {
         const matchesSearch =
-          booking.customerName
+          (booking.customerName || "")
             .toLowerCase()
             .includes(searchQuery.toLowerCase()) ||
-          booking.customerPhone.includes(searchQuery) ||
+          (booking.customerPhone || "").includes(searchQuery) ||
           (booking.idNumber &&
             booking.idNumber
               .toLowerCase()
               .includes(searchQuery.toLowerCase())) ||
-          booking.computerName
+          (booking.computerName || "")
             .toLowerCase()
             .includes(searchQuery.toLowerCase());
 
@@ -195,7 +235,7 @@ export default function HistoryPage() {
   const totalPages = Math.ceil(filteredBookings.length / itemsPerPage);
   const currentBookings = filteredBookings.slice(
     (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
+    currentPage * itemsPerPage
   );
 
   useEffect(() => {
@@ -211,7 +251,7 @@ export default function HistoryPage() {
     const diffDays = (today - bookingDate) / (1000 * 60 * 60 * 24);
     if (diffDays > 1 || diffDays < 0) {
       return alert(
-        "Aap is booking ko start nahi kar sakte kyunki ye 1 din se purani ya future ki hai.",
+        "Aap is booking ko start nahi kar sakte kyunki ye 1 din se purani ya future ki hai."
       );
     }
 
@@ -219,15 +259,20 @@ export default function HistoryPage() {
       return;
 
     const now = new Date();
-    const newStartTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const newStartTime = `${String(now.getHours()).padStart(2, "0")}:${String(
+      now.getMinutes()
+    ).padStart(2, "0")}`;
 
-    const [sH, sM] = booking.startTime.split(":").map(Number);
-    const [eH, eM] = booking.endTime.split(":").map(Number);
-    let durationMins = eH * 60 + eM - (sH * 60 + sM);
+    const sMins = toMins(booking.startTime);
+    const eMins = toMins(booking.endTime);
+    let durationMins = eMins - sMins;
     if (durationMins <= 0) durationMins += 24 * 60;
 
-    let newEndMins = now.getHours() * 60 + now.getMinutes() + durationMins;
-    const newEndTime = `${String(Math.floor(newEndMins / 60) % 24).padStart(2, "0")}:${String(newEndMins % 60).padStart(2, "0")}`;
+    const newEndMins = now.getHours() * 60 + now.getMinutes() + durationMins;
+    const newEndTime = `${String(Math.floor(newEndMins / 60) % 24).padStart(
+      2,
+      "0"
+    )}:${String(newEndMins % 60).padStart(2, "0")}`;
 
     try {
       const res = await fetch("/api/bookings", {
@@ -247,7 +292,6 @@ export default function HistoryPage() {
     }
   };
 
-  // NAYA: Session ko early complete karne ka function (Customer ke pehle jaane par)
   const handleCompleteSession = async (id) => {
     if (
       !confirm("Kya customer ja chuka hai? Is session ko Complete mark karein?")
@@ -255,13 +299,17 @@ export default function HistoryPage() {
       return;
     try {
       const now = new Date();
-      const currentEndTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const currentEndTime = `${String(now.getHours()).padStart(
+        2,
+        "0"
+      )}:${String(now.getMinutes()).padStart(2, "0")}`;
 
       const res = await fetch("/api/bookings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id,
+          action: "COMPLETE_SESSION",
           status: "COMPLETED",
           endTime: currentEndTime,
         }),
@@ -269,6 +317,9 @@ export default function HistoryPage() {
       if (res.ok) {
         alert("Session completed successfully!");
         fetchData();
+      } else {
+        const err = await res.json();
+        alert(err.message || "Error completing session.");
       }
     } catch (error) {
       alert("Server error.");
@@ -352,11 +403,13 @@ export default function HistoryPage() {
     const computer = computers.find((c) => c.name === booking.computerName);
     const ratePerHour = computer ? computer.hourlyRate : 50;
 
-    const startTime = new Date(`1970-01-01T${booking.startTime}:00`);
-    const endTime = new Date(`1970-01-01T${booking.endTime}:00`);
-    let diffMins = Math.floor((endTime - startTime) / 60000);
-    if (diffMins <= 0) diffMins += 24 * 60;
+    const startMins = toMins(booking.startTime);
+    let endMins = toMins(booking.endTime);
+    if (endMins < startMins) {
+      endMins += 24 * 60;
+    }
 
+    const diffMins = Math.max(0, endMins - startMins);
     const billedMins = Math.max(60, diffMins);
     const totalAmount = Math.ceil((ratePerHour / 60) * billedMins);
 
@@ -364,7 +417,7 @@ export default function HistoryPage() {
       ...booking,
       ratePerHour,
       actualMins: diffMins,
-      billedMins: billedMins,
+      billedMins,
       durationText: getDuration(booking.startTime, booking.endTime),
       totalAmount,
       invoiceDate: new Date().toLocaleDateString("en-IN"),
@@ -374,6 +427,20 @@ export default function HistoryPage() {
 
   return (
     <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-md border border-slate-100 relative print:p-0 print:border-none print:shadow-none">
+      <style jsx global>{`
+        @media print {
+          body {
+            background: #ffffff !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          @page {
+            margin: 10mm;
+            size: auto;
+          }
+        }
+      `}</style>
+
       <div className="print:hidden">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-6 pb-2 gap-4">
           <div>
@@ -572,7 +639,6 @@ export default function HistoryPage() {
                                 </button>
                               )}
 
-                            {/* NAYA: Agar session active (CONFIRMED) hai, toh admin 'Complete' button dabakar session pehle hi khatam kar sakta hai */}
                             {status.text === "CONFIRMED" && (
                               <button
                                 onClick={() =>
@@ -586,13 +652,13 @@ export default function HistoryPage() {
 
                             {(status.text === "CONFIRMED" ||
                               status.text === "COMPLETED") && (
-                              <button
-                                onClick={() => handlePrintBill(booking)}
-                                className="bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white px-3 py-1.5 rounded border border-purple-200 transition-colors text-xs font-bold shadow-sm"
-                              >
-                                Print Bill
-                              </button>
-                            )}
+                                <button
+                                  onClick={() => handlePrintBill(booking)}
+                                  className="bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white px-3 py-1.5 rounded border border-purple-200 transition-colors text-xs font-bold shadow-sm"
+                                >
+                                  Print Bill
+                                </button>
+                              )}
 
                             {status.text !== "CANCELLED" &&
                               status.text !== "PENDING" &&
@@ -644,7 +710,7 @@ export default function HistoryPage() {
                   Showing {(currentPage - 1) * itemsPerPage + 1} to{" "}
                   {Math.min(
                     currentPage * itemsPerPage,
-                    filteredBookings.length,
+                    filteredBookings.length
                   )}{" "}
                   of {filteredBookings.length} entries
                 </span>
@@ -675,114 +741,154 @@ export default function HistoryPage() {
         )}
       </div>
 
-      {/* DETAILED BILL / INVOICE MODAL */}
+      {/* REDESIGNED BILL / INVOICE MODAL & PRINTOUT */}
       {isBillModalOpen && billData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 print:bg-white print:p-0 print:block">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden print:shadow-none print:w-full print:border-none">
-            <div id="invoice-receipt" className="p-8 text-slate-800 bg-white">
-              <div className="text-center mb-6 border-b-2 border-dashed border-slate-300 pb-6">
-                <h2 className="text-2xl font-extrabold text-slate-800 tracking-tight">
-                  CYBER CAFE
-                </h2>
-                <p className="text-sm text-slate-500 mt-1">
-                  Official Tax Invoice / Bill
+          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200 print:shadow-none print:w-full print:max-w-[380px] print:mx-auto print:border print:border-slate-200 print:rounded-xl">
+            {/* Top Brand Header */}
+            <div
+              id="invoice-receipt"
+              className="text-slate-800 bg-white"
+            >
+              <div
+                className="px-6 py-4 text-center"
+                style={{ backgroundColor: "#0f2557" }}
+              >
+                <p
+                  className="text-[10px] font-extrabold uppercase tracking-[0.2em]"
+                  style={{ color: "#f59e0b" }}
+                >
+                  Official Tax Invoice
                 </p>
-                <p className="text-xs text-slate-400 mt-1">
+                <h2 className="text-xl font-black text-white tracking-wide uppercase mt-0.5">
+                  Sanskar Cyber Cafe
+                </h2>
+                <h6 className="text-[9px] font-black text-white tracking-wide uppercase mt-0.5">SANGAM CHAURAHA ,LALGANJ AJHARA, PRATAPGARH</h6>
+                <p className="text-[10px] text-slate-300 font-medium mt-0.5">Ph: +91 81783 60198</p>
+                <p className="text-[10px] text-slate-300 font-medium mt-0.5">
                   Invoice Date: {billData.invoiceDate}
                 </p>
               </div>
 
-              <div className="space-y-3 mb-6 text-sm">
-                <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                  <span className="font-semibold text-slate-500">
-                    Customer Name:
-                  </span>
-                  <span className="font-bold">{billData.customerName}</span>
+              <div className="p-6">
+                {/* Highlighted System & Total Summary */}
+                <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-3.5 mb-5 flex justify-between items-center">
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      Assigned System
+                    </p>
+                    <p
+                      className="text-lg font-black mt-0.5"
+                      style={{ color: "#0f2557" }}
+                    >
+                      {billData.computerName}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      Booking Date
+                    </p>
+                    <p className="text-xs font-extrabold text-slate-700 mt-1">
+                      {billData.date.split("-").reverse().join("-")}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                  <span className="font-semibold text-slate-500">
-                    Phone Number:
-                  </span>
-                  <span className="font-bold">{billData.customerPhone}</span>
-                </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                  <span className="font-semibold text-slate-500">
-                    Assigned PC:
-                  </span>
-                  <span className="font-bold">{billData.computerName}</span>
-                </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                  <span className="font-semibold text-slate-500">
-                    Booking Date:
-                  </span>
-                  <span className="font-bold">
-                    {billData.date.split("-").reverse().join("-")}
-                  </span>
-                </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                  <span className="font-semibold text-slate-500">
-                    Time Slot:
-                  </span>
-                  <span className="font-bold">
-                    {formatTime(billData.startTime)} -{" "}
-                    {formatTime(billData.endTime)}
-                  </span>
-                </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                  <span className="font-semibold text-slate-500">
-                    Usage Duration:
-                  </span>
-                  <span className="font-bold">{billData.durationText}</span>
-                </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                  <span className="font-semibold text-slate-500">
-                    Hourly Rate:
-                  </span>
-                  <span className="font-bold">
-                    ₹{billData.ratePerHour} / hr
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="font-semibold text-slate-500">
-                    Billing Policy:
-                  </span>
-                  <span className="font-bold text-blue-600">
-                    Min. 1 Hour Applied
-                  </span>
-                </div>
-              </div>
 
-              <div className="border-t-2 border-dashed border-slate-300 pt-5 flex justify-between items-end">
-                <div>
-                  <span className="text-[10px] text-slate-400 block">
-                    *Includes all taxes & minimum charge
-                  </span>
-                  <span className="text-lg font-bold text-slate-800">
-                    Grand Total
+                {/* Customer & Session Details */}
+                <div className="space-y-2.5 mb-5 text-xs sm:text-sm">
+                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                    <span className="font-semibold text-slate-500">
+                      Customer Name
+                    </span>
+                    <span className="font-bold text-slate-800">
+                      {billData.customerName}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                    <span className="font-semibold text-slate-500">
+                      Phone Number
+                    </span>
+                    <span className="font-bold text-slate-800">
+                      {billData.customerPhone}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                    <span className="font-semibold text-slate-500">
+                      Time Slot
+                    </span>
+                    <span className="font-bold text-slate-800">
+                      {formatTime(billData.startTime)} -{" "}
+                      {formatTime(billData.endTime)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                    <span className="font-semibold text-slate-500">
+                      Usage Duration
+                    </span>
+                    <span className="font-extrabold text-blue-600">
+                      {billData.durationText}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                    <span className="font-semibold text-slate-500">
+                      Hourly Rate
+                    </span>
+                    <span className="font-bold text-slate-800">
+                      ₹{billData.ratePerHour} / hr
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center pt-0.5">
+                    <span className="font-semibold text-slate-500">
+                      Billing Policy
+                    </span>
+                    <span className="text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md">
+                      Min. 1 Hour Applied
+                    </span>
+                  </div>
+                </div>
+
+                {/* Grand Total Box */}
+                <div className="border-t-2 border-dashed border-slate-300 pt-4 flex justify-between items-end">
+                  <div>
+                    <span className="text-[10px] text-slate-400 font-medium block">
+                      *Includes minimum 1 hr rule
+                    </span>
+                    <span className="text-sm sm:text-base font-black text-slate-800 uppercase tracking-wider">
+                      Grand Total
+                    </span>
+                  </div>
+                  <span className="text-2xl sm:text-3xl font-black text-emerald-600 leading-none">
+                    ₹{billData.totalAmount}
                   </span>
                 </div>
-                <span className="text-3xl font-extrabold text-emerald-600">
-                  ₹{billData.totalAmount}
-                </span>
+
+                {/* Footer Message */}
+                <div className="mt-6 pt-3.5 border-t border-slate-100 text-center">
+                  <p className="text-xs font-bold text-slate-600">
+                    Thank you for visiting!
+                  </p>
+                  <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                    Computer-generated invoice • No signature required.
+                  </p>
+                </div>
               </div>
-              <p className="text-center text-xs text-slate-400 mt-8 italic">
-                Thank you for visiting Cyber Cafe!
-              </p>
             </div>
 
-            <div className="p-4 bg-slate-50 flex gap-3 print:hidden border-t border-slate-100">
+            {/* Modal Action Buttons */}
+            <div className="p-4 bg-slate-50 flex gap-3 print:hidden border-t border-slate-200">
               <button
                 onClick={() => setIsBillModalOpen(false)}
-                className="w-1/2 py-2.5 rounded-xl font-bold text-slate-600 bg-slate-200 hover:bg-slate-300 transition"
+                className="w-1/2 py-2.5 rounded-xl font-bold text-slate-600 bg-slate-200 hover:bg-slate-300 transition cursor-pointer text-sm"
               >
                 Close
               </button>
               <button
                 onClick={() => window.print()}
-                className="w-1/2 py-2.5 rounded-xl font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md transition flex items-center justify-center gap-2"
+                className="w-1/2 py-2.5 rounded-xl font-bold text-white hover:opacity-95 shadow-md transition flex items-center justify-center gap-2 cursor-pointer text-sm"
+                style={{ backgroundColor: "#0f2557" }}
               >
                 <svg
-                  className="w-5 h-5"
+                  className="w-4 h-4"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"

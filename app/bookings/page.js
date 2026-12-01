@@ -17,6 +17,7 @@ export default function BookingPage() {
   isUserInteractingRef.current = isUserInteracting;
 
   const lastMinuteRef = useRef(null);
+  const isFetchingBookingsRef = useRef(false);
 
   // Modal State for Customer Details
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -39,8 +40,9 @@ export default function BookingPage() {
 
   // Initial Date & Live Minute-by-Minute Time Setup inside useEffect (Client-side only)
   useEffect(() => {
+    const controller = new AbortController();
     const now = new Date();
-    const todayStr = now.toISOString().split("T")[0];
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     setMinDate(todayStr);
     setDate(todayStr);
 
@@ -57,14 +59,17 @@ export default function BookingPage() {
     const endMinutes = String(endNow.getMinutes()).padStart(2, "0");
     setEndTime(`${endHours}:${endMinutes}`);
 
-    fetchComputers();
+    fetchComputers(controller.signal);
+
+    return () => controller.abort();
   }, []);
 
   // 5 Seconds Live Polling for both Time and Data Sync
   useEffect(() => {
     if (!date) return;
 
-    fetchBookingsByDate(date);
+    const controller = new AbortController();
+    fetchBookingsByDate(date, controller.signal);
 
     const interval = setInterval(() => {
       const now = new Date();
@@ -84,40 +89,59 @@ export default function BookingPage() {
         setEndTime(`${endHours}:${endMinutes}`);
       }
 
-      fetchBookingsByDate(date);
+      fetchBookingsByDate(date, controller.signal);
     }, 5000);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      controller.abort();
+    };
   }, [date]);
 
-  const fetchComputers = async () => {
+  const fetchComputers = async (signal) => {
     try {
       const res = await fetch("/api/computers", {
         cache: "no-store",
-        headers: { "ngrok-skip-browser-warning": "true" }
+        signal,
+        headers: { "ngrok-skip-browser-warning": "true" },
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const activeComputers = (data || []).filter(
-        (pc) => pc.isActive !== false,
+      const activeComputers = (Array.isArray(data) ? data : []).filter(
+        (pc) => pc.isActive !== false
       );
       setComputers(activeComputers);
       setLoading(false);
     } catch (error) {
-      console.error("Error fetching computers:", error);
+      if (error.name !== "AbortError") {
+        console.warn("Computers fetch skipped:", error.message);
+      }
       setLoading(false);
     }
   };
 
-  const fetchBookingsByDate = async (selectedDate) => {
+  const fetchBookingsByDate = async (selectedDate, signal) => {
+    if (!selectedDate || isFetchingBookingsRef.current) return;
+    isFetchingBookingsRef.current = true;
+
     try {
-      const res = await fetch(`/api/bookings?date=${selectedDate}`, {
-        cache: "no-store",
-        headers: { "ngrok-skip-browser-warning": "true" }
-      });
+      const res = await fetch(
+        `/api/bookings?date=${encodeURIComponent(selectedDate)}`,
+        {
+          cache: "no-store",
+          signal,
+          headers: { "ngrok-skip-browser-warning": "true" },
+        }
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setBookings(data || []);
+      setBookings(Array.isArray(data) ? data : []);
     } catch (error) {
-      console.error("Error fetching bookings:", error);
+      if (error.name !== "AbortError") {
+        console.warn("Bookings sync skipped:", error.message);
+      }
+    } finally {
+      isFetchingBookingsRef.current = false;
     }
   };
 
@@ -156,29 +180,29 @@ export default function BookingPage() {
   const handlePcClick = (pc) => {
     if (!date || !startTime || !endTime) {
       return showToast(
-        "Missing Information: Please select a Date, Start Time, and End Time first.",
+        "Missing Information: Please select a Date, Start Time, and End Time first."
       );
     }
 
     const now = new Date();
-    const today = now.toISOString().split("T")[0];
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
     if (date === today && startTime < currentTime) {
       return showToast(
-        "Invalid Time: You cannot book a time slot in the past. Please select a future Start Time.",
+        "Invalid Time: You cannot book a time slot in the past. Please select a future Start Time."
       );
     }
 
     if (endTime <= startTime) {
       return showToast(
-        "Invalid Duration: End Time must be later than Start Time.",
+        "Invalid Duration: End Time must be later than Start Time."
       );
     }
 
     if (checkIsBooked(pc._id)) {
       return showToast(
-        "Slot Unavailable: This system is already booked for the selected time.",
+        "Slot Unavailable: This system is already booked for the selected time."
       );
     }
 
@@ -195,7 +219,7 @@ export default function BookingPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "ngrok-skip-browser-warning": "true"
+          "ngrok-skip-browser-warning": "true",
         },
         body: JSON.stringify({
           computerId: selectedPc._id,
@@ -218,12 +242,12 @@ export default function BookingPage() {
       } else {
         const errorData = await res.json();
         showToast(
-          errorData.message || "Error: Booking failed. Please try again.",
+          errorData.message || "Error: Booking failed. Please try again."
         );
       }
     } catch (error) {
       showToast(
-        "Server Error: Unable to process the request. Please try again later.",
+        "Server Error: Unable to process the request. Please try again later."
       );
     }
   };
@@ -422,7 +446,7 @@ export default function BookingPage() {
                 </label>
                 <input
                   type="text"
-                  placeholder="Aadhar, College ID, etc."
+                  placeholder="ID, College ID, etc."
                   value={idNumber}
                   onChange={(e) => setIdNumber(e.target.value)}
                   className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition"
